@@ -1,0 +1,15 @@
+---
+title: "README"
+output: html_document
+---
+
+This project is designed to assess inconvenience within the Rhode Island Public Transit Authority
+system, along the following lines:
+
+Do the routes that are most frequently time-inconvenient to riders have different ridership profiles (specifically with regard to rider type, income, and collegiate status) than stops that are not?
+
+Are the most disadvantaged riders (via rider type, income, and non-collegiate status) more likely to experience time-incovenient routes? 
+
+What connection exists between time inconvenience and the 2025 RIPTA service cuts?
+
+We will assess these 
