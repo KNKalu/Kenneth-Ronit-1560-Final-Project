@@ -11,5 +11,3 @@ Do the routes that are most frequently time-inconvenient to riders have differen
 Are the most disadvantaged riders (via rider type, income, and non-collegiate status) more likely to experience time-incovenient routes? 
 
 What connection exists between time inconvenience and the 2025 RIPTA service cuts?
-
-We will assess these 

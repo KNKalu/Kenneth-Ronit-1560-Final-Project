@@ -42,11 +42,30 @@ otp_transformed <- january_otp_cut |>
 
 # make inconvenience index (continuous)
 
-otp_transformed <- otp_transformed |> 
-  mutate(
-    inconv_continuous <- 
+otp_transformed_summary <- otp_transformed |> 
+  group_by(Route) |> 
+  mutate(mean_delay = mean(Delay.Sec)) |> 
+  ungroup() |> 
+  group_by(Route, inconv_categorical) |> 
+  summarise(
+    count = n(),
+    mean_delay = mean_delay
+  ) |> 
+  ungroup() |> 
+  group_by(Route) |> 
+  summarise(
+    count = count,
+    route_count = n(),
+    mean_delay = mean_delay,
+    count_pct = count / route_count
+  ) |> 
+  summarise(
+    inconv_index = abs(mean_delay) * count_pct
+    
   )
+
   
+view(otp_transformed_summary)
 
 
 view(head(ridership_transformed, n = 200L))
