@@ -4,12 +4,19 @@
 library(tidyverse)
 
 # Load January datasets (keep data outside the Git repo)
-january_ridership_cut <- read.csv("/Users/ronit.c05/Documents/stat1560/ridership_simulated_january.csv")
-january_otp_cut <- read.csv("/Users/ronit.c05/Documents/stat1560/otp_simulated_january.csv")
+january_ridership_cut <- read.csv("C:/Users/kaluk/Downloads/ridership_simulated_january.csv")
+january_otp_cut <- read.csv("C:/Users/kaluk/Documents/PHP1560 Projects/final_project_basefiles/otp_simulated_january.csv")
 
-# Swapping dots for underscores for clearer naming
-names(january_ridership_cut) <- gsub("\\.", "_", names(january_ridership_cut))
-names(january_otp_cut) <- gsub("\\.", "_", names(january_otp_cut))
+
+# Swapping dots for underscores for clearer naming, inc. function
+clean_columns <- function(colnames){
+  colnames_new <- gsub(".", "_", x = colnames, fixed = TRUE)
+  return(colnames_new)
+}
+
+names(january_ridership_cut) <- clean_columns(names(january_ridership_cut))
+names(january_otp_cut) <- clean_columns(names(january_otp_cut))
+
 
 # 1. Establish disadvantaged status on ridership data
 ridership_transformed <- january_ridership_cut |> 
