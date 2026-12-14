@@ -4,8 +4,6 @@
 
 library(tidyverse)
 
-# Load cleaned data frames (ridership_transformed, otp_transformed_summary)
-source("basic_characteristics.R")
 
 #' Summarize route-level ridership demographic profiles weighted by Ride_Count
 #'
@@ -58,15 +56,24 @@ analyze_rq1_profiles <- function(rq1_df) {
   
   results <- lapply(demo_vars, function(var) {
     w_test <- wilcox.test(rq1_df[[var]] ~ rq1_df$inconv_tier)
-    c_test <- cor.test(rq1_df$inconv_index, rq1_df[[var]], method = "spearman", exact = FALSE)
+    
+    # Guard against zero-variance columns (e.g., all 0% college riders) to avoid cor.test warnings
+    if (sd(rq1_df[[var]], na.rm = TRUE) > 0 && sd(rq1_df$inconv_index, na.rm = TRUE) > 0) {
+      c_test  <- cor.test(rq1_df$inconv_index, rq1_df[[var]], method = "spearman", exact = FALSE)
+      rho_val <- unname(c_test$estimate)
+      p_val   <- c_test$p.value
+    } else {
+      rho_val <- NA_real_
+      p_val   <- NA_real_
+    }
     
     tibble(
       demographic      = var,
       high_tier_median = median(rq1_df[[var]][rq1_df$inconv_tier == "High Inconvenience (Top 25%)"], na.rm = TRUE),
       low_tier_median  = median(rq1_df[[var]][rq1_df$inconv_tier == "Lower Inconvenience (Bottom 75%)"], na.rm = TRUE),
       wilcox_p_value   = w_test$p.value,
-      spearman_rho     = unname(c_test$estimate),
-      spearman_p_value = c_test$p.value
+      spearman_rho     = rho_val,
+      spearman_p_value = p_val
     )
   })
   
@@ -109,12 +116,3 @@ plot_rq1_profiles <- function(rq1_df) {
     ) +
     theme_minimal()
 }
-
-# --- Execute RQ1 Pipeline ---
-route_profiles <- summarize_route_profiles(ridership_transformed)
-rq1_data       <- build_rq1_dataset(otp_transformed_summary, route_profiles)
-rq1_results    <- analyze_rq1_profiles(rq1_data)
-rq1_plot       <- plot_rq1_profiles(rq1_data)
-
-print(rq1_results)
-print(rq1_plot)
