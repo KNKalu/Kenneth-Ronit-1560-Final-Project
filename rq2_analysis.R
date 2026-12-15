@@ -1,7 +1,7 @@
 #* Are the most disadvantaged riders 
 #* (via rider type, income, and non-collegiate status) 
 #* more likely to experience time-inconvenient journeys?
-#* Basically figuring out how 
+#* Basically figuring out how strongly these factors predict having a time-inconvenient journey
 
 # load cleaned data frames from the original sheet
 source("basic_characteristics.R")
@@ -34,6 +34,11 @@ per_trip_otp <- otp_transformed |>
   summarise(
     total_stops = n(),
     inconv_count = sum(inconv_categorical == "inconvenient", na.rm = TRUE),
+    inconv_pct = inconv_count / total_stops,
+    inconv_cat_50 = case_when(
+      inconv_pct >= 0.5 ~ "inconvenient",
+      .default = "convenient"
+    ),
     p = inconv_count / total_stops,
     d_0 = ifelse(
       inconv_count > 0,
@@ -86,24 +91,102 @@ per_trip_ridership <- ridership_transformed  |>
 
 view(per_trip_ridership)
 
-college_trip <- ridership_transformed |> 
-  filter(College != "None") |> 
-  group_by(Date) |> 
-  summarize(
-    college_type = unique(College)
-  )
-
-view(college_trip)
-
-generate_trip_profiles <- function(otp_df, ridership_df){
-  
-}
-
 
 
 # join the trip profiles for each element
 # join should only keep trips with delay lengths and ridership data
 
-trip_otp_joined_data <- inner_join(per_trip_ridership, per_trip_otp, by = c("Route", "Date", "Trip"))
+trip_otp_joined_data <- inner_join(per_trip_ridership, per_trip_otp, by = c("Route", "Date", "Trip")) 
                                    
-view(trip_otp_joined_data)
+
+
+# assess whether or not disadvantage and delay index correlated on a trip level
+# figure out whether or not individual measures of disadvantage were predictors on a trip level
+# determine whether or not collegiate status was a predictor of trip level
+
+analyze_rq2_profiles <- function(joined_data){
+  
+  
+  results <- lapply(corr_vars, function(var) {
+    corr_vars <- c("pct_disabled", "pct_senior", "pct_low_income", "pct_disadvantaged", "pct_college"),
+    trip_c_test <- cor.test(trip_otp_joined_data$inconv_index, trip_otp_joined_data[[var]], method = "spearman", exact = FALSE)
+    
+    
+  })
+  
+}
+
+#* assessing whether or not the percentage of people on any given trip is a predictor
+#* for trip lateness -> both categorical lateness as expressed by inconv_count and 
+#* lateness expressed numerically by inconv_index
+predictor_names <- c("pct_disabled",
+                     "pct_senior",
+                     "pct_low_income",
+                     "pct_disadvantaged",
+                     "pct_college",
+                     "total_riders")
+
+fa_data <- trip_otp_joined_data |>  
+  select(all_of(predictor_names)) |>  
+  mutate(across(everything(), as.numeric)) |>  
+  filter(if_all(everything(), is.finite)) |>  
+  select(where(~ sd(.x) > 0))
+
+cor(fa_data)
+
+# create scree plots to determine how many factors should be used for prediction
+
+psych::fa.parallel(fa_data, fa = "fa", fm = "ml")
+
+
+# fit a factor analysis model based on the data with two predictors based on the
+# scree plot
+fit_fa <- psych::fa(fa_data, 
+                    nfactors = 2, 
+                    rotate = "oblimin", 
+                    fm = "ml", 
+                    scores = "regression")
+
+print(fit_fa$loadings, cutoff = 0.30)
+
+
+# data frame with each factor loading 
+loadings_df <- as.data.frame(unclass(fit_fa$loadings)) |>
+  tibble::rownames_to_column("predictor") |>
+  tidyr::pivot_longer(
+    cols = -predictor,
+    names_to = "factor",
+    values_to = "loading"
+  )
+
+ggplot(loadings_df, aes(x = factor, y = predictor, fill = loading)) +
+  geom_tile() +
+  geom_text(aes(label = sprintf("%.2f", loading)), size = 3) +
+  scale_fill_gradient2(
+    low = "blue", mid = "white", high = "red",
+    midpoint = 0, limits = c(-1, 1)
+  ) +
+  labs(x = NULL, y = NULL, fill = "Loading") +
+  theme_minimal()
+
+model_data <- trip_otp_joined_data |>  
+  select(inconv_index, all_of(predictor_names)) |>  
+  mutate(across(all_of(predictor_names), as.numeric)) |>   
+  filter(!is.na(inconv_index),
+         if_all(all_of(predictor_names), ~ is.finite(.x)))
+
+
+model_data <- bind_cols(model_data,  as.data.frame(fit_fa$scores) |>    
+                          setNames(paste0("Factor", seq_len(ncol(fit_fa$scores)))))
+
+
+late_model <- glm(
+  late ~ inconv_index,
+  data = model_data,
+  family = binomial()
+)
+
+summary(late_model)
+
+# Odds ratio and 95% confidence interval
+exp(cbind(OR = coef(late_model), confint(late_model)))

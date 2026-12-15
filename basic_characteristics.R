@@ -2,6 +2,7 @@
 #* variables that meet the definitions put forward in the project proposal
 
 library(tidyverse)
+library(psych)
 
 # Load January datasets (keep data outside the Git repo)
 january_ridership_cut <- read.csv("C:/Users/kaluk/Downloads/ridership_simulated_january.csv")
