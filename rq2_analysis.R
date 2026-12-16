@@ -15,87 +15,107 @@ source("rq1_analysis.R")
 #' both the ridership and otp dataset
 #' reconstruct per-trip inconvenience index using date, trip, and run ID
 #' @param otp_summary_dataset one row per stop dataset of RIPTA trips with necessary columns
-#' date, route, trip, and inconv_categorical
-#' this dataset is transformed from the original per-stop dataset in basic_characteristics.R
+#' Date, Route, Trip, and inconv_categorical
+#' this dataset is transformed from the original per-stop dataset (otp_transformed) in basic_characteristics.R
 #' @param ridership_dataset one row per rider dataset of individual RIPTA riders with necessary columns
 #' Ride_ID, Date, Time, Route, Trip, Type, Low_Income, College, RunId, Ride_Count, disadvantaged_status
-#' dataset is transformed from original per-rider dataset in basic_characteristics.R
+#' dataset is transformed from original per-rider dataset (ridership_transformed) in basic_characteristics.R 
 #' @return joined one-row-per-trip dataset consisting of route, trip, date, total number of riders,
 #'  
 
+
 build_rq2_dataset <- function(otp_summary_dataset, ridership_dataset){
+  needed_otp <- c("Date", "Route", "Trip", "inconv_categorical")
+  if (!is.data.frame(otp_summary_dataset) || !all(needed_otp %in% names(otp_summary_dataset))) {
+    stop("`otp_summary_dataset` must have columns: Date, Route, Trip, and inconv_categorical.")
+  }
   
+  needed_ridership <- c("Ride_ID", 
+                        "Date", 
+                        "Time", 
+                        "Route", 
+                        "Trip", 
+                        "Type",
+                        "Low_Income", 
+                        "College",
+                        "RunId", 
+                        "Ride_Count", 
+                        "disadvantaged_status"
+                        )
+  
+  
+  if (!is.data.frame(ridership_dataset) || !all(needed_ridership %in% names(ridership_dataset))) {
+    stop("`ridership_dataset` must have columns: Ride_ID, Date, Time, Route, Trip, Type, Low_Income, College, RunId, Ride_Count, disadvantaged_status.")
+  }
+  
+  #* adding variables pertaining to inconvenience:
+  #* inconv_count: number of inconvenient stops in each trip (where inconvenience is a delay >300 sec or
+  #* early arrival >300 sec)
+  #* inconv_pct: percentage of inconvenient stops in a trip's total stops
+  #* inconv_cat_50: binary variable where 0 represents a trip where 50% or more stops are inconvenient
+  #* inconvenience index: defined in rq1_analysis.R
+  per_trip_otp <- otp_summary_dataset |> 
+    select(Date, Route, Trip, RunId, Delay_Sec, inconv_categorical) |> 
+    group_by(Date, Route, Trip) |> 
+    summarise(
+      total_stops = n(),
+      inconv_count = sum(inconv_categorical == "inconvenient", na.rm = TRUE),
+      inconv_pct = inconv_count / total_stops,
+      inconv_cat_50 = case_when(
+        inconv_pct >= 0.5 ~ 0,
+        .default = 1
+      ),
+      p = inconv_count / total_stops,
+      d_0 = ifelse(
+        inconv_count > 0,
+        mean(abs(Delay_Sec[inconv_categorical == "inconvenient"]), na.rm = TRUE),
+        0
+      ),
+      inconv_index = p * d_0,
+      .groups = "drop"
+    )
+  
+  
+  # adding variables pertaining to rider disadvantage
+  per_trip_ridership <- ridership_dataset  |> 
+    select(Ride_ID,
+           Date, 
+           Time, 
+           Route, 
+           Trip, 
+           Type, 
+           Low_Income, 
+           College, 
+           RunId, 
+           Direction, 
+           Ride_Count, 
+           disadvantaged_status) |> 
+    group_by(Route, Trip, Date) |> 
+    summarise(
+      total_riders      = sum(Ride_Count, na.rm = TRUE),
+      pct_disabled      = sum(Ride_Count[Type == "Disabled"], na.rm = TRUE) / total_riders,
+      pct_senior        = sum(Ride_Count[Type == "Senior"], na.rm = TRUE) / total_riders,
+      pct_low_income    = sum(Ride_Count[Low_Income == 1], na.rm = TRUE) / total_riders,
+      pct_disadvantaged = sum(Ride_Count[disadvantaged_status == "Yes"], na.rm = TRUE) / total_riders,
+      pct_college       = sum(Ride_Count[College == 1], na.rm = TRUE) / total_riders,
+      colleges_represented = paste(unique(College), collapse = ", "),
+      .groups = "drop"
+    )
+  
+  # join the trip profiles for each element
+  # NB!: join should only keep trips with delay lengths and ridership data
+  # any stops or rides without route, date, and trip will be deleted
+  
+  trip_otp_joined_data <- inner_join(per_trip_ridership, per_trip_otp, by = c("Route", "Date", "Trip"))
+  return(trip_otp_joined_data)
 }
 
-per_trip_otp <- otp_transformed |> 
-  select(Date, Route, Trip, RunId, Delay_Sec, inconv_categorical) |> 
-  group_by(Date, Route, Trip) |> 
-  summarise(
-    total_stops = n(),
-    inconv_count = sum(inconv_categorical == "inconvenient", na.rm = TRUE),
-    inconv_pct = inconv_count / total_stops,
-    inconv_cat_50 = case_when(
-      inconv_pct >= 0.5 ~ 0,
-      .default = 1
-    ),
-    p = inconv_count / total_stops,
-    d_0 = ifelse(
-      inconv_count > 0,
-      mean(abs(Delay_Sec[inconv_categorical == "inconvenient"]), na.rm = TRUE),
-      0
-    ),
-    inconv_index = p * d_0,
-    .groups = "drop"
-  )
-  
-
-view(per_trip_otp)
-
-
-#* prepares the ridership dataset for joining, with one trip for each set 
-#* of disadvantage characteristics
-#* 1. total percentage of people w/disadvantage characteristics
-#* 2. collegiate status
-#* 3. college identity
-#* 4. trip
-#* 5. run id
-#* 6. date
-#* 7. time
-
-
-per_trip_ridership <- ridership_transformed  |> 
-  select(Ride_ID,
-         Date, 
-         Time, 
-         Route, 
-         Trip, 
-         Type, 
-         Low_Income, 
-         College, 
-         RunId, 
-         Direction, 
-         Ride_Count, 
-         disadvantaged_status) |> 
-  group_by(Route, Trip, Date) |> 
-  summarise(
-    total_riders      = sum(Ride_Count, na.rm = TRUE),
-    pct_disabled      = sum(Ride_Count[Type == "Disabled"], na.rm = TRUE) / total_riders,
-    pct_senior        = sum(Ride_Count[Type == "Senior"], na.rm = TRUE) / total_riders,
-    pct_low_income    = sum(Ride_Count[Low_Income == 1], na.rm = TRUE) / total_riders,
-    pct_disadvantaged = sum(Ride_Count[disadvantaged_status == "Yes"], na.rm = TRUE) / total_riders,
-    pct_college       = sum(Ride_Count[College == 1], na.rm = TRUE) / total_riders,
-    colleges_represented = paste(unique(College), collapse = ", "),
-    .groups = "drop"
-  )
-
-view(per_trip_ridership)
 
 
 
-# join the trip profiles for each element
-# join should only keep trips with delay lengths and ridership data
 
-trip_otp_joined_data <- inner_join(per_trip_ridership, per_trip_otp, by = c("Route", "Date", "Trip"))
+
+
 
 
 
