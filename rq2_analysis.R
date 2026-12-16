@@ -1,32 +1,31 @@
 #* Are the most disadvantaged riders 
 #* (via rider type, income, and non-collegiate status) 
 #* more likely to experience time-inconvenient journeys?
-#* Basically figuring out how strongly these factors predict having a time-inconvenient journey
+#* Use logistic and linear regression to determine predictive factors for respectively, 
+#* the possibility that more than 50% of stops on a trip are inconvenient (logistic regression)
+#* the association between numerical inconvenience (via inconvenience index scores)
+#* and predictors of inconvenience 
 
 # load cleaned data frames from the original sheet
 source("basic_characteristics.R")
 source("rq1_analysis.R")
 
-# small head data to make this work
 
-ridership_head <- head(ridership_transformed, n = 200L)
-otp_head <- head(otp_transformed, n = 200L)
+#' use the date-route-trip key join to create per-trip inconvenience index using
+#' both the ridership and otp dataset
+#' reconstruct per-trip inconvenience index using date, trip, and run ID
+#' @param otp_summary_dataset one row per stop dataset of RIPTA trips with necessary columns
+#' date, route, trip, and inconv_categorical
+#' this dataset is transformed from the original per-stop dataset in basic_characteristics.R
+#' @param ridership_dataset one row per rider dataset of individual RIPTA riders with necessary columns
+#' Ride_ID, Date, Time, Route, Trip, Type, Low_Income, College, RunId, Ride_Count, disadvantaged_status
+#' dataset is transformed from original per-rider dataset in basic_characteristics.R
+#' @return joined one-row-per-trip dataset consisting of route, trip, date, total number of riders,
+#'  
 
-
-
-view(ridership_head)
-view(otp_head)
-
-# date-route-trip key join
-# we have date, trip, and run ID, basically try to reconstruct per-trip inconv index
-# per-stop inconv index would basically require us to match delays per stop, and then
-# separate those stops by trip because different trips 
-
-#* we need one row per trip in the otp dataset with
-#* 1. per-trip inconvenience index
-#* 2. trip
-#* 3. run id
-#* 4. date
+build_rq2_dataset <- function(otp_summary_dataset, ridership_dataset){
+  
+}
 
 per_trip_otp <- otp_transformed |> 
   select(Date, Route, Trip, RunId, Delay_Sec, inconv_categorical) |> 
@@ -36,8 +35,8 @@ per_trip_otp <- otp_transformed |>
     inconv_count = sum(inconv_categorical == "inconvenient", na.rm = TRUE),
     inconv_pct = inconv_count / total_stops,
     inconv_cat_50 = case_when(
-      inconv_pct >= 0.5 ~ "inconvenient",
-      .default = "convenient"
+      inconv_pct >= 0.5 ~ 0,
+      .default = 1
     ),
     p = inconv_count / total_stops,
     d_0 = ifelse(
@@ -53,7 +52,8 @@ per_trip_otp <- otp_transformed |>
 view(per_trip_otp)
 
 
-#* one row per trip in the ridership dataset with
+#* prepares the ridership dataset for joining, with one trip for each set 
+#* of disadvantage characteristics
 #* 1. total percentage of people w/disadvantage characteristics
 #* 2. collegiate status
 #* 3. college identity
@@ -61,7 +61,6 @@ view(per_trip_otp)
 #* 5. run id
 #* 6. date
 #* 7. time
-#* 
 
 
 per_trip_ridership <- ridership_transformed  |> 
@@ -96,8 +95,8 @@ view(per_trip_ridership)
 # join the trip profiles for each element
 # join should only keep trips with delay lengths and ridership data
 
-trip_otp_joined_data <- inner_join(per_trip_ridership, per_trip_otp, by = c("Route", "Date", "Trip")) 
-                                   
+trip_otp_joined_data <- inner_join(per_trip_ridership, per_trip_otp, by = c("Route", "Date", "Trip"))
+
 
 
 # assess whether or not disadvantage and delay index correlated on a trip level
@@ -125,6 +124,9 @@ predictor_names <- c("pct_disabled",
                      "pct_disadvantaged",
                      "pct_college",
                      "total_riders")
+
+predicted_names <- c("inconv_cat_50",
+                     "inconv_index")
 
 fa_data <- trip_otp_joined_data |>  
   select(all_of(predictor_names)) |>  
@@ -170,23 +172,82 @@ ggplot(loadings_df, aes(x = factor, y = predictor, fill = loading)) +
   theme_minimal()
 
 model_data <- trip_otp_joined_data |>  
-  select(inconv_index, all_of(predictor_names)) |>  
+  select(all_of(c(predictor_names, predicted_names))) |>  
   mutate(across(all_of(predictor_names), as.numeric)) |>   
-  filter(!is.na(inconv_index),
-         if_all(all_of(predictor_names), ~ is.finite(.x)))
+  filter(if_all(all_of(predictor_names), ~ is.finite(.x)))
 
 
-model_data <- bind_cols(model_data,  as.data.frame(fit_fa$scores) |>    
-                          setNames(paste0("Factor", seq_len(ncol(fit_fa$scores)))))
+# model_data <- bind_cols(model_data,  as.data.frame(fit_fa$scores) |>    
+#                           setNames(paste0("Factor", seq_len(ncol(fit_fa$scores)))))
 
+factor_scores <- as.data.frame(fit_fa$scores)
+names(factor_scores) <- paste0("Factor", seq_len(ncol(factor_scores)))
+model_data <- bind_cols(model_data, factor_scores)
 
-late_model <- glm(
-  late ~ inconv_index,
+view(model_data)
+
+inconv_model <- glm(
+  inconv_cat_50  ~ Factor1 + Factor2,
   data = model_data,
   family = binomial()
 )
 
-summary(late_model)
+summary(inconv_model)
 
 # Odds ratio and 95% confidence interval
-exp(cbind(OR = coef(late_model), confint(late_model)))
+exp(cbind(OR = coef(inconv_model), confint(inconv_model)))
+
+
+model_data$predicted_inconv <- predict(inconv_model, newdata = model_data, type = "response")
+
+
+view(model_data)
+
+
+roc_fit <- roc(model_data$inconv_cat_50, predict(inconv_model, type = "response"))
+plot(roc_fit,  col = "steelblue",  main = paste("ROC curve; AUC =", round(auc(roc_fit), 3)))
+
+
+
+
+
+
+
+
+inconv_index_model <- lm(
+  inconv_index ~ Factor1 + Factor2,
+  data = model_data
+)
+
+
+ggplot(model_data, aes(x = inconv_cat_50, y = predicted_inconv)) +  
+  geom_boxplot() +
+  theme_minimal()
+
+
+plot_data <- model_data |>  
+  pivot_longer(cols = c(Factor1, Factor2),    
+                                         names_to = "factor",
+                                         values_to = "score")
+
+
+
+model_data$predicted_inconv_index <- predict(inconv_index_model)
+ggplot(model_data, aes(x = inconv_index, y = predicted_inconv_index)) +  
+  geom_point(alpha = 0.35) +  
+  geom_smooth() +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +  
+  labs(x = "Predicted inconvenience index value (minutes)",
+       y = "Observed lateness (minutes)") +  
+  theme_minimal()
+
+
+model_data$residual <- resid(inconv_index_model)
+ggplot(model_data, aes(x = predicted_inconv_index, y = residual)) +  
+  geom_point(alpha = 0.35) +  
+  geom_hline(yintercept = 0, linetype = "dashed") +  
+  geom_smooth(se = FALSE, color = "steelblue") +  
+  labs(x = "Predicted inconvenience index value (minutes)",
+       y = "Residual (observed - predicted)") +  
+  theme_minimal()
+  
