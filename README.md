@@ -27,7 +27,7 @@ install.packages(c("tidyverse", "dplyr", "ggplot2", "stringr", "scales", "testth
 ## Data
 
 - `otp_simulated_january.csv`
-  - A simulated pre-cut January stop-level on-time performance (OTP) dataset covering active Rhode Island Public Transit Authority (RIPTA) bus routes, including scheduled vs. actual arrival delays (`Delay_Sec`). Basis for calculating each route's off-schedule proportion ($p$, where $|\text{Delay\_Sec}| \ge 300\text{s}$), mean absolute delay ($d_0$), and Time-Inconvenience Index ($I_r = p \cdot d_0$).
+  - A simulated pre-cut January stop-level on-time performance (OTP) dataset covering active Rhode Island Public Transit Authority (RIPTA) bus routes, including scheduled vs. actual arrival delays (`Delay_Sec`). Basis for calculating each route's off-schedule proportion (p, where |\text{Delay\_Sec}| \ge 300\text{s}), mean absolute delay (d_0), and Time-Inconvenience Index (I_r = p \cdot d_0).
   - Source: Provided STAT 1560 course dataset (simulated pre-cut January RIPTA OTP records; excluded from version control via `.gitignore`).
 - `ridership_simulated_january.csv`
   - A simulated pre-cut January passenger boarding dataset disaggregated by route, rider type (`Disabled`, `Senior`, `Regular`), income status (`Low_Income`), disadvantaged status (`disadvantaged_status`), collegiate status (`College`), and boarding counts (`Ride_Count`). Basis for calculating ridership-weighted route demographic shares and total route ridership.
@@ -61,17 +61,17 @@ rq3_results    <- analyze_rq3_cuts(build_rq3_dataset(otp_transformed_summary, ri
 
 ## Script Summaries
 
-- **`basic_characteristics.R`**: Imports raw January OTP and ridership CSVs, flags off-schedule arrivals ($|\text{Delay\_Sec}| \ge 300\text{s}$), and builds `otp_transformed_summary` and `ridership_transformed`.
+- **`basic_characteristics.R`**: Imports raw January OTP and ridership CSVs, flags off-schedule arrivals , and builds `otp_transformed_summary` and `ridership_transformed`.
 - **`rq1_analysis.R`**: Weights route demographic shares by `Ride_Count`, splits routes at the 75th percentile of `inconv_index`, and runs Wilcoxon and Spearman tests (`summarize_route_profiles()`, `build_rq1_dataset()`, `analyze_rq1_profiles()`, `plot_rq1_profiles()`).
 - **`rq2_analysis.R`**: Evaluates route-level equity distributions and disadvantaged ridership relationships across schedule inconvenience.
 - **`rq3_analysis.R`**: Classifies routes into RIPTA's Sept 27, 2025 cut tiers (`No Cut`, `Frequency/Span Cut`, `Weekend/Segment Cut`, `Full Elimination`), enforces join guards via `stopifnot()`, and runs Wilcoxon, Kruskal-Wallis, and Spearman tests (`get_ripta_2025_cuts()`, `build_rq3_dataset()`, `analyze_rq3_cuts()`, `plot_rq3_cuts()`).
 - **`run_analysis.R`**: Sources all scripts and executes the full RQ1–RQ3 pipeline end-to-end.
-- **`tests/`**: Automated `testthat` suite (`testthat::test_dir("tests")`) verifying weighted demographic math, route name normalization (`"01"` $\rightarrow$ `"1"`), `stopifnot()` duplicate/unmatched guards, exact medians, and valid $p$-value/$\rho$ bounds.
+- **`tests/`**: Automated `testthat` suite (`testthat::test_dir("tests")`) verifying weighted demographic math, route name normalization (`"01"` \rightarrow `"1"`), `stopifnot()` duplicate/unmatched guards, exact medians, and valid p-value/\rho bounds.
 
 ## Modeling Decisions and Assumptions
 
 - *Weighted ridership shares.* Demographic percentages are weighted by `Ride_Count` rather than raw row counts because each row represents multiple passenger boardings.
-- *Non-parametric rank tests.* Because route `inconv_index` values are skewed ($n = 57$ routes) and `cut_rank` is ordinal (`0–3`), Wilcoxon rank-sum, Kruskal-Wallis, and Spearman correlation tests are used.
+- *Non-parametric rank tests.* Because route `inconv_index` values are skewed (n = 57 routes) and `cut_rank` is ordinal (`0–3`), Wilcoxon rank-sum, Kruskal-Wallis, and Spearman correlation tests are used.
 - *Pre-cut baseline scope.* Both CSVs capture pre-cut January operations prior to September 27, 2025, reflecting observed boardings rather than post-cut OTP logs or deterred riders.
 
 ## Results and Recommendation
